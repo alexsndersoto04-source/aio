@@ -6,6 +6,8 @@
 
 **TITAN** es un lenguaje de programación compilado y con tipos comprobados antes de ejecutar. El compilador, el runtime y la biblioteca estándar están escritos en Titan; el repositorio no contiene código Rust (Titan nació como un prototipo en Rust, que sigue en el historial de git, etiqueta `ultimo-con-rust`). Los programas usan la extensión **`.titan`** y se compilan a ejecutables nativos (o a WebAssembly). **Zett** es el nombre con el que se distribuyó antes, sobre todo en Android/Termux.
 
+> Matiz sobre «sin Rust»: en [`selfhost/fuentes/`](selfhost/fuentes) hay archivos `.crate` vendidos con las **fuentes originales de crates.io** de las bibliotecas que el runtime en Titan reproduce (regex, compresión, imágenes…). Son material de referencia, no código del proyecto ni del compilador, y la CI verifica que coinciden byte a byte con crates.io ([`selfhost/fuentes/lista.txt`](selfhost/fuentes/lista.txt) y `SHA256SUMS.txt`).
+
 > **Estado (octubre de 2026).** Plataformas con ejecutable probado: **Linux x86-64** y **Linux ARM64 (Termux)**. En ARM64 el ejecutable se probó en un servidor ARM64 real (GitHub Actions), no en un teléfono. macOS y Windows todavía no tienen ejecutable. Las releases desde [v1.1.0](https://github.com/alexsndersoto04-source/aio/releases) se construyen con el compilador escrito en Titan (sin Rust); las anteriores (hasta v1.0.26) son del prototipo antiguo en Rust y no se actualizan. Lo que está verificado y lo que no, con detalle: [`selfhost/ESTADO.md`](selfhost/ESTADO.md).
 
 ```text
@@ -44,6 +46,14 @@ pkg install ./zett_aarch64.termux.deb
 # Repositorio apt (rama zett-repo), para actualizar con apt en vez de a mano:
 #   deb [trusted=yes] https://raw.githubusercontent.com/alexsndersoto04-source/aio/zett-repo/sistema ./
 #   deb [trusted=yes] https://raw.githubusercontent.com/alexsndersoto04-source/aio/zett-repo/termux ./
+#
+# Si la release publica `Release.gpg` (la CI firma el Release cuando el repositorio
+# tiene el secret APT_GPG_PRIVATE_KEY), es preferible verificar la firma en vez de
+# confiar a ciegas: la clave pública está en selfhost/titan-repo.gpg.asc (huella
+# A32D F693 9F17 0A99 7B8F D2FD 383A 1AF9 6B79 EBCF). Guárdala en el llavero de
+# apt y usa «signed-by» en su lugar, por ejemplo:
+#   curl -fsSL https://raw.githubusercontent.com/alexsndersoto04-source/aio/main/selfhost/titan-repo.gpg.asc | gpg --dearmor | sudo tee /etc/apt/keyrings/titan.gpg > /dev/null
+#   deb [signed-by=/etc/apt/keyrings/titan.gpg] https://raw.githubusercontent.com/alexsndersoto04-source/aio/zett-repo/sistema ./
 ```
 
 Los paquetes los construye la CI (`selfhost/empaquetar_deb.sh`, `selfhost/repo_apt.sh`), que además prueba el

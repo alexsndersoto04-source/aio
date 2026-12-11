@@ -37,7 +37,10 @@ pega directamente en el panel de Render, en el paso siguiente.
 3. Elige el repositorio `alexsndersoto04-source/aio` y pulsa *Connect*.
    Render leerá solo el archivo `render.yaml` que ya está preparado.
 4. Cuando pida el valor de **DATABASE_URL**, pega la cadena de Supabase del
-   paso 1.
+   paso 1. También pedirá **CORS_ORIGIN**: pon ahí la dirección del servicio
+   (por ejemplo `https://moon-dal0.onrender.com`; si Render te da otra, esa).
+   Como la web se sirve desde el mismo servicio, las peticiones son de origen
+   propio y este valor solo afecta a clientes externos (apps, scripts).
 5. Pulsa **Apply** y espera unos 3 minutos (verás cómo compila y arranca).
 
 Al terminar, arriba del panel aparece la dirección del servicio:

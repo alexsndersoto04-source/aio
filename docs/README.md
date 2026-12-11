@@ -48,7 +48,8 @@ La misma documentación está publicada, con menú lateral y buscador, en la
 |---|---|
 | [`../selfhost/ESTADO.md`](../selfhost/ESTADO.md) | **Fuente de la verdad**: qué está verificado, cómo y qué límites tiene |
 | [`VALIDATION.md`](VALIDATION.md) | Registro de validaciones de la etapa anterior |
-| [`../CHANGELOG.md`](../CHANGELOG.md) | Historial de cambios |
+| [`../CHANGELOG.md`](../CHANGELOG.md) | Historial de cambios (etapa Titan) |
+| [`../CHANGELOG-archivado.md`](../CHANGELOG-archivado.md) | Historial del prototipo en Rust (ya no aplica) |
 
 > **Si dos documentos se contradicen**, manda `selfhost/ESTADO.md`: es el que
 > se actualiza con cada verificación. Los documentos de dependencias externas

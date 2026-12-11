@@ -73,8 +73,20 @@ jobs:
           bash selfhost/empaquetar.sh titan-aarch64 aarch64 paquetes
           bash selfhost/empaquetar.sh titan-armv7 armv7 paquetes
       - name: Paquetes .deb (sistema y Termux) y repositorio apt
+        env:
+          # Firma del repo apt (opcional): si el secret APT_GPG_PRIVATE_KEY está
+          # definido en el repositorio, se importa y repo_apt.sh firma el Release
+          # (Release.gpg). Si no, el repo se publica sin firma y apt pide
+          # [trusted=yes], como hasta ahora.
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
         run: |
           VER="$(grep -o 'v[0-9][0-9.]*' <(selfhost/titan version) | head -1 | sed 's/^v//')"
+          if [ -n "$APT_GPG_PRIVATE_KEY" ]; then
+            export GNUPGHOME="$(mktemp -d)"
+            printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+            export GPG_KEY="$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^sec/{print $5; exit}')"
+            echo "repo apt: Release se firmará con $GPG_KEY"
+          fi
           mkdir -p paquetes/repo paquetes/repo-termux
           # Sistema (Debian/Ubuntu): amd64, arm64 y armhf (ARM de 32 bits).
           bash selfhost/empaquetar_deb.sh selfhost/titan amd64 paquetes/repo --version "$VER"

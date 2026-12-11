@@ -86,6 +86,16 @@ printf 'x' >> "$W/reg/archivos/util-zett-0.2.0.tpkg"
 rm -rf app/.titan
 esperar "archivo alterado → rechazado" 1 "PACKAGE ERROR: registry error: package SHA-256 mismatch" "$T" fetch --registry "$R" --project app
 
+# una firma falsificada en el índice del registro debe rechazarse aunque el archivo
+# esté intacto (base-zett 1.0.0 no se tocó): clave y firma de 64 ceros, que pasan el
+# chequeo de longitud y fallan en la verificación Ed25519 de verdad
+ZEROS_KEY="$(python3 -c "import base64; print(base64.b64encode(b'\x00'*32).decode())")"
+ZEROS_SIG="$(python3 -c "import base64; print(base64.b64encode(b'\x00'*64).decode())")"
+sed -i -E "s/\"signing_key\": \"[^\"]*\"/\"signing_key\": \"$ZEROS_KEY\"/; s/\"signature\": \"[^\"]*\"/\"signature\": \"$ZEROS_SIG\"/" "$W/reg/v1/packages/base-zett"
+mkdir app2
+printf '[package]\nname = "app2"\nversion = "0.1.0"\nedition = "2026"\n[dependencies.base-zett]\nversion = "=1.0.0"\n' > app2/Titan.toml
+esperar "firma falsificada en el índice → rechazado" 1 "PACKAGE ERROR: registry error: package Ed25519 signature is invalid" "$T" fetch --registry "$R" --project app2
+
 echo
 echo "resultado: $ok bien, $mal mal"
 [ "$mal" = 0 ]

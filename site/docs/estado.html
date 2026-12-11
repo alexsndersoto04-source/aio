@@ -154,7 +154,7 @@ etapa mediante suites de pruebas automatizadas.</p>
 <tr>
 <td>6</td>
 <td>Biblioteca estándar y runtime en Titan; borrar el último <code>.rs</code></td>
-<td>✅ <strong>812/812</strong> funciones <code>std::*</code> con cuerpo en Titan (<code>bash selfhost/native/cobertura.sh -v</code>); el código Rust se borró del repositorio (última versión con Rust: etiqueta <code>ultimo-con-rust</code>, <code>5dbb238</code>)</td>
+<td>✅ <strong>813/813</strong> funciones <code>std::*</code> con cuerpo en Titan (<code>bash selfhost/native/cobertura.sh -v</code>); el código Rust se borró del repositorio (última versión con Rust: etiqueta <code>ultimo-con-rust</code>, <code>5dbb238</code>)</td>
 </tr>
 <tr>
 <td>L</td>
@@ -1880,7 +1880,7 @@ completado (20 palabras + los símbolos del documento + <strong>todas</strong> l
 la prueba las lee del fichero, no de un número escrito a mano — antes decía 823 y la tabla ya tenía 812).</p>
 <p>Pruebas (<code>selfhost/tests/lsp/</code>):
 - <code>probar.py</code>: <strong>110 comprobaciones, 0 fallos</strong> (~2 min por el documento de 40 000 funciones). La del
-  completado cuenta las nativas reales de <code>natives.titan</code> (hoy 812) y comprueba una a una que están todas. Los esperados
+  completado cuenta las nativas reales de <code>natives.titan</code> (hoy 813) y comprueba una a una que están todas. Los esperados
   salen de los 7 tests de Rust portados y de leer <code>crates/titan_lsp</code>; no existe un oráculo ejecutable del LSP
   (el <code>zett</code> v1.0.0 no tiene <code>lsp</code>).
 - <code>contraste_zett.py</code>: compara los diagnósticos (mensaje y línea:columna) con <code>zett check</code> sobre <strong>466 archivos
@@ -2143,10 +2143,10 @@ kernel de MatMul eran ≈8 s. MatMul ≈17 ns por multiplicación-suma; Erf ≈7
 <h2 id="rust-borrado">Rust borrado</h2>
 <p><strong>Qué se borró.</strong> <code>crates/</code> (19 crates, 114 archivos <code>.rs</code>, ≈70 000 líneas), <code>Cargo.toml</code>, <code>Cargo.lock</code>,
 <code>rust-toolchain.toml</code>, <code>.cargo/</code>, <code>make-zett-package.sh</code>, <code>verify_moon.py</code>, <code>verify_phase34.py</code>, los scripts de
-Android/Termux que compilaban Rust, y los flujos de GitHub Actions que usaban <code>cargo</code> (cross-platform, termux-<em>,
+Android/Termux que compilaban Rust, y los flujos de GitHub Actions que usaban <code>cargo</code> (cross-platform, termux-*,
 update-cargo-lock, publish-linux-binary, ci-diag-annotations, diag-titan). <code>selfhost/gen_natives.sh</code> y
 <code>gen_codegen_tables.py</code> (leían el registro/código de Rust) también: <code>natives.titan</code> y <code>codegen_tables.titan</code> son
-ahora la fuente y se editan a mano. El Rust sigue en el historial: etiqueta local </em><em><code>ultimo-con-rust</code></em>*
+ahora la fuente y se editan a mano. El Rust sigue en el historial: etiqueta local <strong><code>ultimo-con-rust</code></strong>
 (commit <code>5dbb238</code>).</p>
 <p><strong>Cómo se arranca ahora.</strong> <code>bash selfhost/bootstrap.sh</code>:
 1. desempaqueta la <strong>semilla</strong> (<code>selfhost/semilla/titanc-linux-x86_64.gz</code>, 650 KB; 7,7 MB descomprimida; SHA-256

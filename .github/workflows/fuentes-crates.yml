@@ -1,0 +1,40 @@
+name: Fuentes de referencia (crates)
+
+# Los .crate de selfhost/fuentes/ son las fuentes originales (crates.io) de las bibliotecas
+# que el runtime en Titan reproduce. Este workflow vuelve a descargar cada uno de crates.io
+# y comprueba que coincide byte a byte con lo vendido (selfhost/fuentes/SHA256SUMS.txt);
+# también revisa que lista.txt y los archivos vendidos estén en orden. Es la comprobación
+# de verdad; la local (--local) solo detecta cambios en el repositorio.
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'selfhost/fuentes/**', '.github/workflows/fuentes-crates.yml' ]
+  pull_request:
+    branches: [ main ]
+    paths: [ 'selfhost/fuentes/**', '.github/workflows/fuentes-crates.yml' ]
+  workflow_dispatch:
+
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar los .crate vendidos contra crates.io
+        run: bash selfhost/fuentes/verificar.sh
+
+      - name: lista.txt y archivos vendidos se corresponden
+        run: |
+          set -euo pipefail
+          # Cada línea de lista.txt tiene su archivo y viceversa: se comparan
+          # las dos listas (nombre-versión) completas.
+          lista="$(mktemp)"
+          vendidos="$(mktemp)"
+          grep -v '^#' selfhost/fuentes/lista.txt | awk 'NF == 2 { print $1 "-" $2 }' | sort > "$lista"
+          find selfhost/fuentes -name '*.crate' -printf '%f\n' | sed 's/\.crate$//' | sort > "$vendidos"
+          if ! diff -u "$lista" "$vendidos"; then
+            echo "lista.txt y los .crate vendidos no coinciden (ver diff)" >&2
+            exit 1
+          fi
+          rm -f "$lista" "$vendidos"
+          echo "lista.txt y los .crate vendidos coinciden"
