@@ -49,9 +49,10 @@ pkg install ./zett_aarch64.termux.deb
 #
 # Si la release publica `Release.gpg` (la CI firma el Release cuando el repositorio
 # tiene el secret APT_GPG_PRIVATE_KEY), es preferible verificar la firma en vez de
-# confiar a ciegas: baja la clave pública, guárdala en el llavero de apt y usa
-# «signed-by» en su lugar, por ejemplo:
-#   curl -fsSL <url de la clave pública> | gpg --dearmor | sudo tee /etc/apt/keyrings/titan.gpg > /dev/null
+# confiar a ciegas: la clave pública está en selfhost/titan-repo.gpg.asc (huella
+# A32D F693 9F17 0A99 7B8F D2FD 383A 1AF9 6B79 EBCF). Guárdala en el llavero de
+# apt y usa «signed-by» en su lugar, por ejemplo:
+#   curl -fsSL https://raw.githubusercontent.com/alexsndersoto04-source/aio/main/selfhost/titan-repo.gpg.asc | gpg --dearmor | sudo tee /etc/apt/keyrings/titan.gpg > /dev/null
 #   deb [signed-by=/etc/apt/keyrings/titan.gpg] https://raw.githubusercontent.com/alexsndersoto04-source/aio/zett-repo/sistema ./
 ```
 
