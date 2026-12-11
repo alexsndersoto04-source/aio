@@ -6,6 +6,8 @@
 
 **TITAN** es un lenguaje de programación compilado y con tipos comprobados antes de ejecutar. El compilador, el runtime y la biblioteca estándar están escritos en Titan; el repositorio no contiene código Rust (Titan nació como un prototipo en Rust, que sigue en el historial de git, etiqueta `ultimo-con-rust`). Los programas usan la extensión **`.titan`** y se compilan a ejecutables nativos (o a WebAssembly). **Zett** es el nombre con el que se distribuyó antes, sobre todo en Android/Termux.
 
+> Matiz sobre «sin Rust»: en [`selfhost/fuentes/`](selfhost/fuentes) hay archivos `.crate` vendidos con las **fuentes originales de crates.io** de las bibliotecas que el runtime en Titan reproduce (regex, compresión, imágenes…). Son material de referencia, no código del proyecto ni del compilador, y la CI verifica que coinciden byte a byte con crates.io ([`selfhost/fuentes/lista.txt`](selfhost/fuentes/lista.txt) y `SHA256SUMS.txt`).
+
 > **Estado (octubre de 2026).** Plataformas con ejecutable probado: **Linux x86-64** y **Linux ARM64 (Termux)**. En ARM64 el ejecutable se probó en un servidor ARM64 real (GitHub Actions), no en un teléfono. macOS y Windows todavía no tienen ejecutable. Las releases desde [v1.1.0](https://github.com/alexsndersoto04-source/aio/releases) se construyen con el compilador escrito en Titan (sin Rust); las anteriores (hasta v1.0.26) son del prototipo antiguo en Rust y no se actualizan. Lo que está verificado y lo que no, con detalle: [`selfhost/ESTADO.md`](selfhost/ESTADO.md).
 
 ```text
