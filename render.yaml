@@ -28,9 +28,11 @@ services:
       # mano al crear el servicio; no se guarda en el repositorio.
       - key: DATABASE_URL
         sync: false
-      # Cualquier origen: la aplicación se sirve desde el mismo servicio.
+      # Origen permitido para CORS: el propio dominio de la aplicación. Como la
+      # web corre en el mismo servicio, basta con ese origen. (Para probar en
+      # local, sobrescríbelo a "*" en el panel de Render del entorno de dev.)
       - key: CORS_ORIGIN
-        value: "*"
+        sync: false
       # Carpeta del sitio ya compilado (la crea el paso de compilación).
       - key: MOON_WEB_DIR
         value: /opt/render/project/src/projects/moon/frontend/dist
