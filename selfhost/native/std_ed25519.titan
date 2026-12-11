@@ -369,6 +369,12 @@ fn e5_verify(msg: int, n: int, sig: int, pk: int) -> bool {
     if !e5_canonical(sig + 32) {
         return false
     }
+    if e5_small_order(pk) {
+        return false
+    }
+    if e5_small_order(sig) {
+        return false
+    }
     let w = e5_new()
     let q = e5_g(w, 29)
     if !e5_unpackneg(w, q, pk) {
@@ -398,6 +404,33 @@ fn e5_verify(msg: int, n: int, sig: int, pk: int) -> bool {
     rt_free_block(h)
     rt_free_block(w)
     acc == 0
+}
+
+
+// Las 8 codificaciones de los puntos de orden pequeño (la torsión de 8 de la
+// curva, la misma lista que rechaza libsodium). Con una clave pública de estos
+// puntos la ecuación de verificación se cumple con una firma trival (por
+// ejemplo clave y firma todo-ceros): un registro malicioso podría colar así un
+// paquete firmado «válido». Se rechazan al verificar.
+fn e5_small_order(p: int) -> bool {
+    let s = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080010000000000000000000000000000000000000000000000000000000000000026e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc0526e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037ac7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03faecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+    let base = std::raw::bits(s) + 16
+    let mut k = 0
+    while k < 8 {
+        let mut acc = 0
+        let mut i = 0
+        while i < 32 {
+            let c = std::raw::load8(base + 64 * k + 2 * i)
+            let h = e5_hexv(c) * 16 + e5_hexv(std::raw::load8(base + 64 * k + 2 * i + 1))
+            acc = acc | (std::raw::load8(p + i) ^ h)
+            i += 1
+        }
+        if acc == 0 {
+            return true
+        }
+        k += 1
+    }
+    false
 }
 
 // ---- std::crypto::ed25519_*
