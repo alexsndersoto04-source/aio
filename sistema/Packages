@@ -2,7 +2,7 @@ Package: zett
 Version: 1.3.0
 Architecture: amd64
 Maintainer: alexsndersoto04-source <266633823+alexsndersoto04-source@users.noreply.github.com>
-Installed-Size: 22232
+Installed-Size: 22240
 Section: devel
 Priority: optional
 Homepage: https://github.com/alexsndersoto04-source/aio
@@ -15,14 +15,14 @@ Description: Titan: compilador que se compila a sí mismo, y zett (su gestor de 
  Este paquete instala el compilador (titan) y, con el nombre zett, su
  gestor de paquetes (add, fetch, install, update, keygen, pack, publish).
 Filename: ./zett_1.3.0_amd64.deb
-Size: 1983630
-SHA256: d57fee2ef7afeb71cbf5210c4196ef854dafd0c52c89b06f00f8112997fb235f
+Size: 1984690
+SHA256: e3d504dd405051d74cc73b22d0fbdc4c3b99d7206d9d1a289c5f68869abbffd6
 
 Package: zett
 Version: 1.3.0
 Architecture: arm64
 Maintainer: alexsndersoto04-source <266633823+alexsndersoto04-source@users.noreply.github.com>
-Installed-Size: 10151
+Installed-Size: 10154
 Section: devel
 Priority: optional
 Homepage: https://github.com/alexsndersoto04-source/aio
@@ -36,14 +36,14 @@ Description: Titan: compilador que se compila a sí mismo, y zett (su gestor de 
  gestor de paquetes (add, fetch, install, update, keygen, pack, publish).
  Compilar para ARM (64 o 32 bits) usa clang y lld.
 Filename: ./zett_1.3.0_arm64.deb
-Size: 2297998
-SHA256: 0cfb8eb3e5ec4c9b520912db4882dcf30c8160ea469461f2535e746203fae3c8
+Size: 2297968
+SHA256: fcbf9ae9af97f051c002d27538fd6ec46f46d86de2de7b6e36e4d3ba390d117a
 
 Package: zett
 Version: 1.3.0
 Architecture: armhf
 Maintainer: alexsndersoto04-source <266633823+alexsndersoto04-source@users.noreply.github.com>
-Installed-Size: 13114
+Installed-Size: 13117
 Section: devel
 Priority: optional
 Homepage: https://github.com/alexsndersoto04-source/aio
@@ -57,6 +57,6 @@ Description: Titan: compilador que se compila a sí mismo, y zett (su gestor de 
  gestor de paquetes (add, fetch, install, update, keygen, pack, publish).
  Compilar para ARM (64 o 32 bits) usa clang y lld.
 Filename: ./zett_1.3.0_armhf.deb
-Size: 3138806
-SHA256: 04b88d6e95de66e963b012408701255c7897f7963dfd1c2d1bb0d67aefedc17e
+Size: 3139994
+SHA256: 9a0a7611ea82c24ce8999d1152c79af30137f48463dba90efaf54721ca9be5f7
 
