@@ -46,6 +46,13 @@ pkg install ./zett_aarch64.termux.deb
 # Repositorio apt (rama zett-repo), para actualizar con apt en vez de a mano:
 #   deb [trusted=yes] https://raw.githubusercontent.com/alexsndersoto04-source/aio/zett-repo/sistema ./
 #   deb [trusted=yes] https://raw.githubusercontent.com/alexsndersoto04-source/aio/zett-repo/termux ./
+#
+# Si la release publica `Release.gpg` (la CI firma el Release cuando el repositorio
+# tiene el secret APT_GPG_PRIVATE_KEY), es preferible verificar la firma en vez de
+# confiar a ciegas: baja la clave pública, guárdala en el llavero de apt y usa
+# «signed-by» en su lugar, por ejemplo:
+#   curl -fsSL <url de la clave pública> | gpg --dearmor | sudo tee /etc/apt/keyrings/titan.gpg > /dev/null
+#   deb [signed-by=/etc/apt/keyrings/titan.gpg] https://raw.githubusercontent.com/alexsndersoto04-source/aio/zett-repo/sistema ./
 ```
 
 Los paquetes los construye la CI (`selfhost/empaquetar_deb.sh`, `selfhost/repo_apt.sh`), que además prueba el
