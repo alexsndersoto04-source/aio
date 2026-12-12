@@ -1,0 +1,165 @@
+// Reconocedor de digitos real: un PNG con un digito manuscrito -> prediccion.
+//
+// Ejecutar con:
+//     titan run examples/mnist_png.titan mi-digito.png
+//
+// Requiere el modelo MNIST-8 (~26 KB) en $HOME/mnist-8.onnx (el mismo de
+// examples/onnx.titan). El PNG puede ser de cualquier tamano; se convierte
+// a escala de grises y se reescala a 28x28.
+//
+// Como funciona:
+//   1. std::image carga el PNG, lo pasa a gris y lo reescala a 28x28.
+//   2. Titan no expone los pixeles directo, pero std::image::encode en BMP
+//      produce un formato sin compresion (8 bpp con paleta) que leemos a mano.
+//   3. Si el fondo es claro, invertimos (MNIST espera digito blanco sobre negro).
+//   4. Los 784 valores van al modelo con std::onnx::run_f32 y elegimos el maximo.
+
+fn main() {
+    let args = std::env::args()
+    if len(args) < 2 {
+        print("Uso: titan run examples/mnist_png.titan <imagen.png>")
+        print("")
+        print("La imagen puede ser PNG, JPEG, BMP, GIF o WebP, de cualquier tamano.")
+        return
+    }
+    let img_path = args[1]
+
+    let img = std::image::load(img_path)
+    print("Imagen: {img_path} ({std::image::width(img)}x{std::image::height(img)}, {std::image::color_type(img)})")
+
+    let gray = std::image::grayscale(img)
+    let small = std::image::resize_exact(gray, 28, 28, "triangle")
+
+    let bmp = std::image::encode(small, "bmp")
+    let mut pix = bmp_a_pixeles(bmp)
+
+    // MNIST espera digito blanco sobre negro. Si el promedio es alto,
+    // la foto venia al reves (trazo oscuro sobre papel claro): invertimos.
+    let mut total = 0
+    let mut i = 0
+    while i < 784 {
+        total += pix[i]
+        i += 1
+    }
+    let promedio = total / 784
+    let invertir = promedio > 127
+    if invertir {
+        i = 0
+        while i < 784 {
+            pix = std::array::set(pix, i, 255 - pix[i])
+            i += 1
+        }
+        print("Fondo claro detectado (promedio {promedio}): imagen invertida.")
+    } else {
+        print("Fondo oscuro (promedio {promedio}): se usa tal cual.")
+    }
+
+    print("")
+    print("Vista previa 28x28:")
+    vista_previa(pix)
+
+    // El modelo fue entrenado con intensidades 0-255 como float32.
+    // (Si las predicciones te salieran siempre iguales, prueba a dividir
+    //  cada valor entre 255 aqui.)
+    let mut tensor = std::array::filled(784, 0.0)
+    i = 0
+    while i < 784 {
+        tensor = std::array::set(tensor, i, std::math::to_float(pix[i]))
+        i += 1
+    }
+
+    let model_path = std::dirs::home() + "/mnist-8.onnx"
+    if !std::fs::exists(model_path) {
+        print("")
+        print("Falta el modelo en {model_path}. Bajalo con:")
+        print("")
+        print("  curl -L -o ~/mnist-8.onnx \\")
+        print("    https://github.com/onnx/models/raw/main/validated/vision/classification/mnist/model/mnist-8.onnx")
+        std::image::close(small)
+        std::image::close(gray)
+        std::image::close(img)
+        return
+    }
+
+    print("")
+    print("Corriendo inferencia con MNIST-8 ...")
+    let model = std::onnx::load(model_path)
+    let result = std::onnx::run_f32(model, [1, 1, 28, 28], tensor)
+    let logits = result.values
+
+    let mejor = argmax(logits)
+    print("Logits: {logits}")
+    print("")
+    print("==> El digito es un: {mejor}")
+
+    std::onnx::close(model)
+    std::image::close(small)
+    std::image::close(gray)
+    std::image::close(img)
+}
+
+// Lee los pixeles de un BMP en escala de grises (8 bpp, paleta de 256).
+// Devuelve 784 valores 0-255, de arriba hacia abajo, izquierda a derecha.
+fn bmp_a_pixeles(b: any) -> array {
+    let datos = u32le(b, 10)
+    let w = u32le(b, 18)
+    let h = u32le(b, 22)
+    let bpp = u16le(b, 28)
+    if bpp != 8 || w != 28 || h != 28 {
+        std::process::exit(1)
+    }
+    let fila = ((w + 3) / 4) * 4
+    let mut pix = std::array::filled(w * h, 0)
+    let mut y = 0
+    while y < h {
+        let src = datos + (h - 1 - y) * fila
+        let dst = y * w
+        let mut x = 0
+        while x < w {
+            let idx = b[src + x]
+            pix = std::array::set(pix, dst + x, b[54 + idx * 4 + 1])
+            x += 1
+        }
+        y += 1
+    }
+    pix
+}
+
+// Dibuja la imagen en la terminal con caracteres de densidad creciente.
+fn vista_previa(pix: array) {
+    let escala = " .:-=+*#%@"
+    let mut y = 0
+    while y < 28 {
+        let mut linea = ""
+        let mut x = 0
+        while x < 28 {
+            let nivel = pix[y * 28 + x] * 9 / 255
+            linea = linea + escala[nivel]
+            x += 1
+        }
+        print(linea)
+        y += 1
+    }
+}
+
+fn argmax(xs: array) -> int {
+    let mut best_i = 0
+    let mut best_v = xs[0]
+    let n = std::collections::length(xs)
+    for i in 1..n {
+        let v = xs[i]
+        if v > best_v {
+            best_i = i
+            best_v = v
+        }
+    }
+    best_i
+}
+
+fn u16le(b: any, off: int) -> int {
+    b[off] + b[off + 1] * 256
+}
+
+fn u32le(b: any, off: int) -> int {
+    b[off] + b[off + 1] * 256 + b[off + 2] * 65536 + b[off + 3] * 16777216
+}
