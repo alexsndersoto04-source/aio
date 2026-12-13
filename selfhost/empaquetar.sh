@@ -28,7 +28,7 @@ mkdir -p "$tmp/$name"
 cp "$exe" "$tmp/$name/titan"
 chmod +x "$tmp/$name/titan"
 ln -s titan "$tmp/$name/zett"   # zett: el gestor de paquetes (el mismo ejecutable, con otro nombre)
-( cd "$ROOT/selfhost" && find native -name '*.titan' | sort | tar -cf - -T - ) | tar -xf - -C "$tmp/$name"
+( cd "$ROOT/selfhost" && find native -name '*.titan' -o -name '.runtime-cache-*.json' | sort | tar -cf - -T - ) | tar -xf - -C "$tmp/$name"
 cat > "$tmp/$name/LEEME.txt" <<TXT
 Titan $ver — Linux $arch
 

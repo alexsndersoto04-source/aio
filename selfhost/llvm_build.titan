@@ -77,23 +77,25 @@ fn lb_is_zig(words: array) -> bool {
 
 // Compila `entry` a un ejecutable `target` (Linux, `arch` = "x86_64" o "aarch64") pasando por LLVM.
 // `host` es la arquitectura de esta máquina: si difiere de `arch` hay que cruzar (--target y lld).
-fn lb_compile(entry: string, runtime: string, exe: string, target: string, arch: string, host: string) -> Result {
+// `tag` identifica la versión del compilador para la caché del runtime; `fast`
+// pide una compilación rápida (-O1) para el ciclo de desarrollo (`titan run`).
+fn lb_compile(entry: string, runtime: string, exe: string, target: string, arch: string, host: string, tag: string, fast: bool) -> Result {
     let cc = lb_cc()?
     let gu = front(entry, native_table())?
-    let gr = build_runtime(runtime, exe)?
+    let gr = build_runtime(runtime, exe, tag)?
     let text = lv_build(gu, gr, arch)?
-    lb_link(cc, text, target, arch, host)
+    lb_link(cc, text, target, arch, host, fast)
 }
 
 // Lo mismo a partir de bytecode ya generado (el de un artefacto .tbc).
-fn lb_compile_g(g: G, runtime: string, exe: string, target: string, arch: string, host: string) -> Result {
+fn lb_compile_g(g: G, runtime: string, exe: string, target: string, arch: string, host: string, tag: string, fast: bool) -> Result {
     let cc = lb_cc()?
-    let gr = build_runtime(runtime, exe)?
+    let gr = build_runtime(runtime, exe, tag)?
     let text = lv_build(ot_optimize(g, true), gr, arch)?
-    lb_link(cc, text, target, arch, host)
+    lb_link(cc, text, target, arch, host, fast)
 }
 
-fn lb_link(cc: array, text: string, target: string, arch: string, host: string) -> Result {
+fn lb_link(cc: array, text: string, target: string, arch: string, host: string, fast: bool) -> Result {
     let pid = std::process::self_pid()
     let now = std::time::unix_millis()
     let mut tmp = cl_env("TMPDIR")
@@ -102,7 +104,11 @@ fn lb_link(cc: array, text: string, target: string, arch: string, host: string) 
     }
     let ll = std::path::join(tmp, "titan-ll-{pid}-{now}.ll")
     std::fs::write_text(ll, text)
-    let mut flags = ["-O2", "-nostdlib", "-static", "-fno-pie", "-no-pie", "-Wl,-e,_start"]
+    // En el ciclo de desarrollo (-O1) clang tarda bastante menos que con -O2
+    // y el programa ya corre a velocidad nativa; quien publica (`titan
+    // build`, `titan compile`) sigue llevándose -O2.
+    let opt = if fast { "-O1" } else { "-O2" }
+    let mut flags = [opt, "-nostdlib", "-static", "-fno-pie", "-no-pie", "-Wl,-e,_start"]
     if arch == "armv7" {
         // ARM 32 bits: el archivo .ll lleva su propia tripleta
         // (armv7-unknown-linux-gnueabihf), así que al conductor se le dice lo

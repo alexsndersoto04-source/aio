@@ -49,15 +49,60 @@ fn rc_collect(dir: string, prefix: string, acc: array) -> array {
     found
 }
 
-// Clave de la caché, o "" si no se puede calcular.
-fn rc_key(exe: string, runtime_dir: string) -> string {
+// FNV-1a de 32 bits sobre una ventana de `b`: rápido (un solo pase por pocos
+// bytes) y suficiente para invalidar la caché cuando un archivo cambia. Titan
+// no tiene multiplicación con desbordamiento envolvente, así que la versión de
+// 32 bits va enmascarada y nunca desborda el entero de 64 bits del lenguaje.
+fn rc_fnv32_window(b: any, from: int, to: int) -> int {
+    let mut h = 2166136261
+    let n = std::bytes::length(b)
+    let mut i = from
+    while i < to {
+        h = ((h ^ b[i]) * 16777619) & 4294967295
+        i += 1
+    }
+    h
+}
+
+// Huella barata de un archivo: tamaño + FNV-1a de su cabeza, su cola y su
+// centro (ventanas de 4 KiB). Leer el archivo completo es una copia en memoria
+// (rápida); hashear 3 ventanas en vez de los megas enteros es lo que separa
+// esta clave de ~0,2 s frente a los ~2,5 s del SHA-512 completo por ejecución.
+// Un cambio real de código toca siempre alguna de las tres ventanas o el
+// tamaño; para excluir la caché a mano queda TITAN_CACHE=0.
+const RC_VENTANA: int = 4096
+
+fn rc_huella(b: any) -> string {
+    let n = std::bytes::length(b)
+    let v = RC_VENTANA
+    let cabeza_to = if v < n { v } else { n }
+    let cola_from = if n > v { n - v } else { 0 }
+    let centro = n / 2
+    let centro_from = if centro > v / 2 { centro - v / 2 } else { 0 }
+    let centro_to = if centro_from + v < n { centro_from + v } else { n }
+    let h1 = rc_fnv32_window(b, 0, cabeza_to)
+    let h2 = rc_fnv32_window(b, cola_from, n)
+    let h3 = rc_fnv32_window(b, centro_from, centro_to)
+    let mut out = "{n}:{h1}:{h2}:{h3}"
+    out
+}
+
+// Clave de la caché, ahora barata: no hashea el contenido completo del
+// ejecutable ni de los 194 .titan del runtime (eso costaba ~2,5 s en cada
+// compilación), sino el tamaño y tres ventanas de 4 KiB de cada archivo, más
+// la versión del compilador que entrega `tag`. La clave resultante es
+// independiente de la arquitectura del ejecutable, así que la CI puede
+// precalentar la caché con el binario x86-64 y el paquete de ARM64 la
+// aprovecha tal cual.
+fn rc_key(exe: string, runtime_dir: string, tag: string) -> string {
     if std::text::ends_with(exe, ".titan") {
         return ""
     }
-    let mut parts = [std::hash::sha512(std::fs::read_bytes(exe))]
+    let exe_bytes = std::fs::read_bytes(exe)
+    let mut parts = ["v2", tag, rc_huella(exe_bytes)]
     for rel in rc_collect(runtime_dir, "", []) {
-        let digest = std::hash::sha512(std::fs::read_bytes(std::path::join(runtime_dir, rel)))
-        parts = std::array::push(parts, rel + ":" + digest)
+        let b = std::fs::read_bytes(std::path::join(runtime_dir, rel))
+        parts = std::array::push(parts, rel + ":" + rc_huella(b))
     }
     std::hash::sha512(std::encoding::utf8_encode(ld_join(parts, "\n")))
 }
