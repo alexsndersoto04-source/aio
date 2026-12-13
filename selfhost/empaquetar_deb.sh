@@ -78,7 +78,7 @@ mkdir -p "$pkg/DEBIAN" "$pkg$prefix/lib/zett" "$pkg$prefix/bin" "$pkg$prefix/sha
 cp "$exe" "$pkg$prefix/lib/zett/titan"
 chmod 755 "$pkg$prefix/lib/zett/titan"
 ln -s titan "$pkg$prefix/lib/zett/zett"          # zett: el gestor de paquetes (el mismo ejecutable)
-( cd "$ROOT/selfhost" && find native -name '*.titan' | sort | tar -cf - -T - ) | tar -xf - -C "$pkg$prefix/lib/zett"
+( cd "$ROOT/selfhost" && find native -name '*.titan' -o -name '.runtime-cache-*.json' | sort | tar -cf - -T - ) | tar -xf - -C "$pkg$prefix/lib/zett"
 ln -s "../lib/zett/titan" "$pkg$prefix/bin/titan"
 ln -s "../lib/zett/titan" "$pkg$prefix/bin/zett"
 

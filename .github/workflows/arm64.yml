@@ -67,6 +67,17 @@ jobs:
           exit $rc
       - name: Salidas del compilador x86-64 (referencia)
         run: bash selfhost/tests/arm64_diff.sh generar selfhost/titan x86out
+      - name: Precalienta la caché del runtime para los paquetes
+        # Genera el JSON de la caché del frente del runtime con la clave de
+        # cada binario que va a los paquetes (la clave depende de los bytes
+        # del ejecutable, pero no hay que ejecutarlo). El teléfono arranca con
+        # la caché ya hecha y se ahorra la primera compilación completa del
+        # runtime (≈50 s aquí, minutos en un móvil).
+        run: |
+          selfhost/titan runtime-cache selfhost/titan
+          selfhost/titan runtime-cache titan-aarch64
+          selfhost/titan runtime-cache titan-armv7
+          ls selfhost/native/.runtime-cache-*.json
       - name: Paquetes
         run: |
           bash selfhost/empaquetar.sh selfhost/titan x86_64 paquetes

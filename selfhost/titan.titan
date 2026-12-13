@@ -28,12 +28,14 @@
 //   titan dap                             servidor DAP por stdin/stdout (dap.titan, native/std_dap.titan)
 //   titan repl                            REPL (cl_repl)
 //   titan debug [-b ruta:línea]… [entrada]  depurador interactivo (std_debug.titan)
+//   titan runtime-cache <ejecutable>      precalienta la caché del runtime para ese binario (lo usa la CI)
 //
 // Lo que NO hace: `--sandbox` (debug) ni `sandbox: true` (dap): los ejecutables nativos no se sandboxean.
 import args
 import loader
 import codegen
 import frontend
+import rtcache
 import native_build
 import llvm_build
 import cli_util
@@ -230,14 +232,16 @@ fn cl_host_arch() -> string {
 }
 
 // Compila `input` a un ejecutable nativo en `target` para la arquitectura de esta máquina.
-fn cl_native(input: string, target: string) -> Result {
-    cl_native_arch(input, target, cl_host_arch())
+// `fast` pide compilación rápida (-O1 en ARM): lo usa `titan run`, donde el
+// ciclo de editar y probar manda; publicar (`titan compile`) lleva -O2.
+fn cl_native(input: string, target: string, fast: bool) -> Result {
+    cl_native_arch(input, target, cl_host_arch(), fast)
 }
 
 // Compila `input` a un ejecutable Linux de `arch` ("x86_64", "aarch64" o "armv7"). x86_64 usa el backend
 // propio (no necesita nada externo, ni siquiera en una máquina ARM64); aarch64 y armv7 pasan por LLVM
 // (llvm_build.titan).
-fn cl_native_arch(input: string, target: string, arch: string) -> Result {
+fn cl_native_arch(input: string, target: string, arch: string, fast: bool) -> Result {
     let compiled = cl_compile(input)?
     let (project, g) = compiled
     if arch == "aarch64" || arch == "armv7" {
@@ -245,10 +249,16 @@ fn cl_native_arch(input: string, target: string, arch: string) -> Result {
         if parent != "" {
             cl_mkdirs(parent)
         }
-        lb_compile(project.entry, cl_runtime_path(), cl_program(), target, arch, cl_host_arch())?
+        lb_compile(project.entry, cl_runtime_path(), cl_program(), target, arch, cl_host_arch(), cl_version(), fast)?
         return Result::Ok(project)
     }
-    let built = build(project.entry, cl_runtime_path(), cl_program())?
+    // La CLI usa build_runtime directamente (y no build(), que lleva la
+    // etiqueta vacía del bootstrap): la caché del runtime de los programas que
+    // corre la CLI tiene que quedar bajo la misma clave que genera
+    // `titan runtime-cache`, o el precalentado de la CI no serviría.
+    let gu = front(project.entry, native_table())?
+    let gr = build_runtime(cl_runtime_path(), cl_program(), cl_version())?
+    let built = bk_build(gu, gr)?
     let (bytes, symbols) = built
     let parent = std::path::parent(target)
     if parent != "" {
@@ -267,10 +277,10 @@ fn cl_native_g(g: G, target: string) -> Result {
         if parent != "" {
             cl_mkdirs(parent)
         }
-        lb_compile_g(g, cl_runtime_path(), cl_program(), target, host, host)?
+        lb_compile_g(g, cl_runtime_path(), cl_program(), target, host, host, cl_version(), false)?
         return Result::Ok(true)
     }
-    let gr = build_runtime(cl_runtime_path(), cl_program())?
+    let gr = build_runtime(cl_runtime_path(), cl_program(), cl_version())?
     let built = bk_build(ot_optimize(g, true), gr)?
     let (bytes, symbols) = built
     let parent = std::path::parent(target)
@@ -506,7 +516,7 @@ fn cl_compile_cmd(args: array) {
         }
         arch = parsed.target
     }
-    match cl_native_arch(input, target, arch) {
+    match cl_native_arch(input, target, arch, false) {
         Result::Ok(project) => {
             print("COMPILE: " + project.entry + " -> " + target)
         },
@@ -524,6 +534,117 @@ fn cl_tmp_dir() -> string {
     "/tmp"
 }
 
+// ---- Caché del ejecutable del programa (`titan run`) ----
+//
+// Antes cada `titan run` recompilaba el programa entero aunque no hubiera
+// cambiado nada (y en ARM64, además, pagaba clang cada vez). Ahora el
+// ejecutable queda en ~/.cache/titan-ejecutables/ identificado por una clave
+// barata: versión y arquitectura del compilador, huella del propio compilador
+// (tamaño + ventanas FNV, lo mismo que usa la caché del runtime) y SHA-512 de
+// cada fuente del programa (pesan KB; el SHA-512 solo dolía con los megas del
+// runtime). Si la clave coincide con una ejecución anterior, se arranca el
+// ejecutable guardado. Con TITAN_CACHE=0 se desactiva del todo.
+
+fn cl_exe_cache_dir() -> string {
+    let home = std::dirs::home()
+    if home == "" {
+        return ""
+    }
+    std::path::join(home, ".cache/titan-ejecutables")
+}
+
+// Todos los .titan bajo `dir` como pares [ruta relativa, ruta completa], con
+// tope de archivos para no recorrer árboles enormes.
+fn cl_fuentes(dir: string, prefix: string, acc: array) -> array {
+    if len(acc) > 300 {
+        return acc
+    }
+    let mut found = acc
+    for full in std::fs::list_dir(dir) {
+        let name = std::path::file_name(full)
+        let rel = if prefix == "" { name } else { prefix + "/" + name }
+        if std::fs::is_dir(full) {
+            found = cl_fuentes(full, rel, found)
+        } else if std::text::ends_with(name, ".titan") {
+            found = std::array::push(found, [rel, full])
+        }
+    }
+    found
+}
+
+// Ruta del ejecutable cacheado para `input`, o "" si no se puede cachear.
+fn cl_exe_cache(input: string) -> string {
+    if std::env::get("TITAN_CACHE") == "0" {
+        return ""
+    }
+    let base = cl_exe_cache_dir()
+    if base == "" {
+        return ""
+    }
+    let mut partes = ["prog-v1", cl_version(), cl_host_arch()]
+    let exe_b = std::try::catch(|| {
+        std::fs::read_bytes(cl_program())
+    })
+    match exe_b {
+        Result::Ok(b) => {
+            partes = std::array::push(partes, rc_huella(b))
+        },
+        Result::Err(e) => {
+            return ""
+        },
+    }
+    let mut fuentes = []
+    if std::fs::is_dir(input) {
+        fuentes = cl_fuentes(input, "", [])
+        let toml = std::path::join(input, "Titan.toml")
+        if std::fs::is_file(toml) {
+            fuentes = std::array::push(fuentes, ["Titan.toml", toml])
+        }
+    } else if std::fs::is_file(input) {
+        let dir = std::path::parent(input)
+        if dir != "" {
+            fuentes = cl_fuentes(dir, "", [])
+        }
+        fuentes = std::array::push(fuentes, [input, input])
+    } else {
+        return ""
+    }
+    if len(fuentes) == 0 || len(fuentes) > 301 {
+        return ""
+    }
+    let mut total = 0
+    for f in fuentes {
+        let b = std::fs::read_bytes(f[1])
+        total += std::bytes::length(b)
+        if total > 16777216 {
+            return ""
+        }
+        partes = std::array::push(partes, f[0] + ":" + std::hash::sha512(b))
+    }
+    let clave = std::hash::sha512(std::encoding::utf8_encode(ld_join(partes, "\n")))
+    std::path::join(base, clave)
+}
+
+// Deja como mucho `max` ejecutables en la caché (el actual y los primeros por
+// nombre): sin fechas de modificación en std::fs, el orden de list_dir hace
+// de árbitro. Sin esto, cada recompilación dejaría 17 MB nuevos.
+fn cl_prune(dir: string, actual: string, tope: int) {
+    if !std::fs::is_dir(dir) {
+        return
+    }
+    let mut cuantos = 1
+    for full in std::fs::list_dir(dir) {
+        if full != actual && std::fs::is_file(full) {
+            if cuantos < tope {
+                cuantos += 1
+            } else {
+                std::fs::remove_file(full)
+            }
+            let pasado = true
+        }
+    }
+}
+
 struct ClRun {
     code: int,
     out: any,
@@ -533,10 +654,24 @@ struct ClRun {
 // Compila `input` a un ejecutable temporal, lo ejecuta con `argv` y lo borra.
 // Result::Ok(ClRun) o Err(mensaje de compilación / de lanzamiento).
 fn cl_exec(input: string, argv: array) -> Result {
-    let pid = std::process::self_pid()
-    let now = std::time::unix_millis()
-    let exe = std::path::join(cl_tmp_dir(), "titan-run-{pid}-{now}")
-    let built = cl_native(input, exe)
+    let cache = cl_exe_cache(input)
+    if cache != "" && std::fs::is_file(cache) {
+        return cl_launch(cache, argv, true)
+    }
+    // Sin caché se compila a un temporal de siempre; con caché, el ejecutable
+    // se escribe directo en su ruta definitiva (el backend le da el permiso de
+    // ejecución, que un atomic_write posterior no conservaría).
+    let exe = if cache != "" {
+        cache
+    } else {
+        let pid = std::process::self_pid()
+        let now = std::time::unix_millis()
+        std::path::join(cl_tmp_dir(), "titan-run-{pid}-{now}")
+    }
+    if cache != "" {
+        cl_prune(cl_exe_cache_dir(), cache, 4)
+    }
+    let built = cl_native(input, exe, true)
     match built {
         Result::Ok(project) => {
             let done = project
@@ -545,7 +680,7 @@ fn cl_exec(input: string, argv: array) -> Result {
             return Result::Err(message)
         },
     }
-    cl_launch(exe, argv)
+    cl_launch(exe, argv, cache != "")
 }
 
 // Igual que `cl_exec`, pero con `--tty`: el programa conserva los descriptores
@@ -553,10 +688,21 @@ fn cl_exec(input: string, argv: array) -> Result {
 // capturen todo. Es lo que hace falta para leer la terminal: con la captura
 // normal no llegan las teclas y los prompts no salen hasta terminar.
 fn cl_exec_tty(input: string, argv: array) -> Result {
-    let pid = std::process::self_pid()
-    let now = std::time::unix_millis()
-    let exe = std::path::join(cl_tmp_dir(), "titan-run-{pid}-{now}")
-    let built = cl_native(input, exe)
+    let cache = cl_exe_cache(input)
+    if cache != "" && std::fs::is_file(cache) {
+        return cl_launch_tty(cache, argv, true)
+    }
+    let exe = if cache != "" {
+        cache
+    } else {
+        let pid = std::process::self_pid()
+        let now = std::time::unix_millis()
+        std::path::join(cl_tmp_dir(), "titan-run-{pid}-{now}")
+    }
+    if cache != "" {
+        cl_prune(cl_exe_cache_dir(), cache, 4)
+    }
+    let built = cl_native(input, exe, true)
     match built {
         Result::Ok(project) => {
             let done = project
@@ -565,16 +711,18 @@ fn cl_exec_tty(input: string, argv: array) -> Result {
             return Result::Err(message)
         },
     }
-    cl_launch_tty(exe, argv)
+    cl_launch_tty(exe, argv, cache != "")
 }
 
 // Ejecuta `exe` con la terminal del proceso, lo borra y devuelve solo el código
 // de salida (la salida del programa ya salió por donde tenía que salir).
-fn cl_launch_tty(exe: string, argv: array) -> Result {
+fn cl_launch_tty(exe: string, argv: array, keep: bool) -> Result {
     let launched = std::try::catch(|| {
         std::process::run_inherit(std::array::concat([exe], argv))
     })
-    std::fs::remove_file(exe)
+    if !keep {
+        std::fs::remove_file(exe)
+    }
     match launched {
         Result::Ok(code) => {
             Result::Ok(ClRun { code: code, out: "", err: "" })
@@ -586,12 +734,14 @@ fn cl_launch_tty(exe: string, argv: array) -> Result {
 }
 
 // Ejecuta `exe` con `argv`, lo borra y devuelve su salida.
-fn cl_launch(exe: string, argv: array) -> Result {
+fn cl_launch(exe: string, argv: array, keep: bool) -> Result {
     // Sin límite práctico de tiempo (≈34 años): `run` no mata el programa.
     let launched = std::try::catch(|| {
         std::process::run_timeout(exe, argv, 1099511627776)
     })
-    std::fs::remove_file(exe)
+    if !keep {
+        std::fs::remove_file(exe)
+    }
     match launched {
         Result::Ok(m) => {
             let mut code = 1
@@ -667,9 +817,9 @@ fn cl_exec_tbc(args: array) {
             match cl_native_g(g, exe) {
                 Result::Ok(done) => {
                     if tty {
-                        cl_exec_report(cl_launch_tty(exe, rest))
+                        cl_exec_report(cl_launch_tty(exe, rest, false))
                     } else {
-                        cl_exec_report(cl_launch(exe, rest))
+                        cl_exec_report(cl_launch(exe, rest, false))
                     }
                 },
                 Result::Err(message) => {
@@ -1008,7 +1158,7 @@ fn cl_repl() {
             },
             Result::Ok(g) => {
                 if !loaded {
-                    match build_runtime(cl_runtime_path(), cl_program()) {
+                    match build_runtime(cl_runtime_path(), cl_program(), cl_version()) {
                         Result::Ok(r) => {
                             gr = r
                             loaded = true
@@ -1028,7 +1178,7 @@ fn cl_repl() {
                         let now = std::time::unix_millis()
                         let exe = std::path::join(cl_tmp_dir(), "titan-repl-{pid}-{now}")
                         el_write_executable(exe, bytes)
-                        match cl_launch(exe, []) {
+                        match cl_launch(exe, [], false) {
                             Result::Ok(r) => {
                                 cl_out(r.out)
                                 let marker = "RUNTIME ERROR: "
@@ -1055,10 +1205,34 @@ fn cl_repl() {
 
 // ------------------------------------------------------------------ debug
 
+// `titan runtime-cache <ejecutable>`: genera (si falta) el JSON de la caché
+// del frente del runtime con la clave de ese ejecutable, sin ejecutarlo (solo
+// lee sus bytes). La CI lo usa para precalentar la caché de cada binario que
+// va a los paquetes: así el teléfono arranca con el runtime ya en caché y se
+// ahorra la primera compilación completa del frente (≈50 s aquí, minutos en
+// un móvil).
+fn cl_runtime_cache_cmd(rest: array) {
+    if len(rest) < 1 {
+        cl_fatal("error", "uso: titan runtime-cache <ejecutable>")
+    }
+    let exe = rest[0]
+    if !std::fs::is_file(exe) {
+        cl_fatal("error", "no se encuentra el ejecutable '" + exe + "'")
+    }
+    match build_runtime(cl_runtime_path(), exe, cl_version()) {
+        Result::Ok(g) => {
+            print("runtime-cache: listo para " + exe)
+        },
+        Result::Err(message) => {
+            cl_fatal("COMPILATION FAILED", message)
+        },
+    }
+}
+
 // Compila `g` a un ejecutable de depuración (gancho antes de cada instrucción) con `table` y
 // devuelve su ruta temporal. Err(mensaje) si no se puede.
 fn cl_debug_build(g: G, table: string) -> Result {
-    let gr = build_runtime(cl_runtime_path(), cl_program())?
+    let gr = build_runtime(cl_runtime_path(), cl_program(), cl_version())?
     let built = bk_build_with(g, gr, table)?
     let (bytes, symbols) = built
     let pid = std::process::self_pid()
@@ -1401,6 +1575,8 @@ fn main() {
         cl_repl()
     } else if command == "debug" {
         cl_debug(rest)
+    } else if command == "runtime-cache" {
+        cl_runtime_cache_cmd(rest)
     } else {
         cl_eprint("error: unrecognized subcommand '" + command + "'")
         cl_usage()
